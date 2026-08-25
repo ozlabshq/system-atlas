@@ -1,51 +1,90 @@
 # Process and lessons
 
-From the session this skill was distilled from: one agent-architecture atlas, built and then reworked across several rounds of feedback.
+System Atlas began as an interactive architecture discussion aid. The OzLabs fork keeps the useful product grammar and turns the learned failure modes into executable gates.
 
-## How the session actually went — and what to repeat
+## Repeat / avoid
 
-| Step | What happened | Repeat / avoid |
+| Area | Repeat | Avoid |
 |---|---|---|
-| Inputs | Fetched the vision doc; looked for a whiteboard photo (not attached — asked, moved on); the user forbade one prior-art branch mid-way | Ask which prior art is allowed; never assume |
-| Runtime digest | A subagent read the framework's bundled docs against 13 concrete design questions and returned a ~2.5k-word primer with gotchas and a BYO list | Do this before proposing structure; cite the primer's gotchas in the atlas |
-| Discussion | Proposed 7 structures mapped to runtime primitives; 7 sharp questions; user answered with one-liners | Take defaults where the user says "defaults are fine" and say which |
-| v1 atlas | Whole system at once, 21 structures, two packet flows | Fine as a first draft — but expect "hard to parse" |
-| Feedback 1 | "Make it easier via progressive disclosure"; "better box shapes/labelling" | Chapters + role shapes + labels — now the default |
-| Text twin | "Keep a text version in context/ADRs" → CONTEXT.md (glossary only), 7 ADRs, SYSTEM.md generated from atlas data, README | Generate the text from the atlas data from day one |
-| Question rounds | The user answered by structure; several "this is not a question", "I don't get this — give a concrete example", "this is a stupid question because…" | Explain before resolving; drop non-questions; thank and move on |
-| Deep dive | Scope set by the user (two vendors + a simpler DIY); three researchers on one brief with a shared usage model; synthesis with a normalized $/user/month grid; two different model cost bases | Normalize costs so columns carry the same components; fetch prices live (a cached price was wrong by 33%) |
-| Rejected proposal | The synthesis proposed a "truth table in Neon, vendor as index"; the user asked what it was, then rejected it as v0 state ("YAGNI"), and later noticed the doc still described it | After a rejection, sweep every file and rewrite — a banner is not enough |
-| Brain swap | The user switched the underlying model choice after an earlier decision had already been written up | Sweep every mention of the old choice; re-run the cost model; note which conclusions flip (on a cheap brain, the memory vendor dominates cost) |
-| Sprawl | The user: "you now have a ton of competing docs rather than coordinated" and "the atlas is great for me — but not if it's not up to date" | One source file in the repo, one build script, both views generated, README; rebuild + republish every change |
+| Inputs | Read real repository surfaces and allowed prior art first | Inventing boxes before evidence |
+| Discussion | Propose components/flows and ask only non-derivable questions | Generic questionnaires |
+| Disclosure | Add at most three components per chapter | A whole-system wall of labels as the first view |
+| Evidence | Ground each hop in a path, symbol, source range, and status | Treating illustrative connections as verified |
+| Focus | Make component activation show inbound/outbound/full paths and a hop timeline | Selection that changes only prose/highlight |
+| Questions | Keep stable IDs and explicit open/routed/resolved states | Renumbering or silently dropping feedback |
+| Updates | Edit `data.json`, rebuild, run `--check`, and sweep rejected/stale terms | Hand-editing either generated artifact |
+| Payloads | Use synthetic/redacted shapes | Production traffic, secrets, local paths, or remote URLs |
+| Review | Run static gates, then browser/a11y verification and independent review | Treating a passing static scan as visual proof |
 
-## Docs-folder table (copy into README.md)
+## Project file table
 
 | File | Role | Edit it? |
 |---|---|---|
-| `atlas/data.mjs` | Single source of truth: structures, flows, chapters, decisions, questions, cost model, prose | Yes |
-| `atlas/template.html` + `atlas/build.mjs` | Rendering + generator | Presentation only |
-| `atlas.html` | Built atlas; republished at the same URL after every rebuild | No (generated) |
-| `SYSTEM.md` | Built text twin | No (generated) |
-| `CONTEXT.md` | Glossary (domain-modeling convention) | By hand |
+| `atlas/data.json` | Declarative source: structures, geometry, flows, evidence, chapters, decisions, questions | Yes |
+| `atlas.html` | Built interactive atlas | No; generated |
+| `SYSTEM.md` | Built text twin | No; generated |
+| `CONTEXT.md` | Optional project glossary | By hand |
 | `adr/` | Hard-to-reverse decisions | By hand |
-| `research/` | Evidence | Append-only |
+| `research/` | Source-backed evidence | Append/review according to project policy |
 
-## Subagent pattern for deep dives
+The generator can remain in the installed skill or be copied as a reviewed set of assets. Do not copy only `build.mjs`: it imports `validate.mjs` and reads `template.html`, `graph.mjs`, and `app.mjs` from the same asset directory.
 
-- Write one `BRIEF.md`: the port/interface we own, requirements that separate candidates, a usage model (scenarios × cadences × fleet sizes) and a fixed deliverable shape (sections, citations, return only a ≤250-word summary + grid + path).
-- One general-purpose subagent per candidate, in parallel, writing reports to files; the main agent synthesizes (fit table, normalized cost grid, verdict, per-question resolutions, "considered and rejected").
-- Copy reports into the atlas home's `research/`; fold resolutions into `data.mjs` as `{q, r: '… (from the deep dive, date)'}`.
+## Build and freshness loop
 
-## Cost-model habits
+```bash
+node <skill dir>/assets/build.mjs \
+  --input <atlas home>/atlas/data.json \
+  --output-root <atlas home>
+node <skill dir>/assets/build.mjs \
+  --input <atlas home>/atlas/data.json \
+  --output-root <atlas home> \
+  --check
+node <skill repo>/tests/static-scan.mjs <atlas home>/atlas.html
+```
 
-- Always state: model price with fetch date and source, calls per turn, tokens per call (cached vs not), output tokens incl. thinking, turns/day scenarios, fleet sizes.
-- Present at least two brain bases if the choice is open; the memory/vendor share of the bill flips with the brain price.
-- A nightly job can use a batch API at 50% off; say so.
+The output root must be explicit and approved. Output filenames come from `meta.outputs`, are repository-style relative paths, and cannot escape the root or pass through symlink ancestors. Generation is atomic after validation; `--check` creates nothing and reports every missing/stale output.
 
-## Things that bit
+To prove the gate rather than only exercise the happy path:
 
-- The published file needs `<meta charset="utf-8">` at the top, or the arrows render as mojibake.
-- `fitView` with a zero-size rect produced a negative scale once a paused-tab tween resumed; guard and cancel tweens.
-- Some in-app browsers render `file://` as a static snapshot (no scripts, no fonts) — serve the folder with a static server and verify there, not from disk.
-- Bash heredocs with large HTML/JS are brittle; write files with the Write tool, patch with small Python/Node scripts, and keep the data block as JSON-serializable objects so scripts can mutate it safely.
-- Index badges count only open questions; keep IDs stable by never deleting a question — resolve it or mark it dropped.
+1. copy `data.json` and generated outputs to a disposable directory;
+2. change one valid source string only in the copy;
+3. run `--check` and require a non-zero stale-output result;
+4. delete the disposable copy.
+
+## Feedback and deep dives
+
+Record the person's actual answer under the existing question ID. If they reject a component, vendor, cadence, or responsibility split, update all dependent flows, chapters, decisions, evidence, cost notes, and prose; rebuild; and search both source and outputs for the rejected terms.
+
+For a deep dive, use one brief with:
+
+- the interface the project owns;
+- requirements that separate candidates;
+- a normalized usage/cost model;
+- a fixed source/citation format;
+- exact question IDs the research must resolve.
+
+Fold only verified results back into `data.json`, with evidence status and a dated question resolution where appropriate.
+
+## Security lessons now enforced
+
+- `data.mjs` was executable at import time; use JSON parsed from bytes instead.
+- JSON inserted directly into a script element could close the element; escape script-significant characters in the inert JSON block and parse `textContent`.
+- Raw `innerHTML` and inline event handlers made atlas text executable; build DOM nodes and assign `textContent`, then use `addEventListener` closures.
+- Data-controlled output directories could escape; require a trusted CLI output root and contained relative output paths.
+- Remote fonts contradicted self-contained output; use local system fonts and scan for request surfaces.
+- A procedural “remember to rebuild” rule was weak; embed source digest/generator/schema metadata and enforce `--check` in CI.
+- Representative payloads can leak secrets or local paths; validate credential-like keys/values, URLs, depth, and size before generation.
+
+## Product lessons now encoded
+
+- String/object question drift disappears under one explicit question schema.
+- Flows use named hop objects, not positional tuples.
+- Every hop has code evidence so focus mode explains why a connection exists.
+- Finite visited sets handle cycles, fan-in, and fan-out without infinite traversal or duplicate hops.
+- Reset restores the previous chapter, selected flow, component, tab, playback, pan, and zoom.
+- Reduced motion pauses autonomous packets; manual hop inspection remains complete.
+- Responsive stacking and touch-sized controls are baseline behavior, not later polish.
+
+## Pre-publication evidence
+
+Record exact command results for syntax, full tests, example build, `--check`, external-request scan, stale-output proof, secret/local-path/junk scans, and `git diff --check`. Then record real-browser evidence for first/middle/final chapters, component focus, hop evidence, keyboard, reduced motion, and narrow/mobile layouts. If browser evidence is pending, say so and do not merge or publish as reviewed.

@@ -1,0 +1,20 @@
+System Atlas — OzLabs fork
+
+This repository is derived from System Atlas by Harshyt Goel / Inkboard:
+https://github.com/inkboard/system-atlas
+
+Pinned upstream source:
+6b3c91bc54e638ff58699b04199d994369ba7e3c
+
+Original and derived portions are distributed under the MIT License retained in LICENSE.
+Copyright (c) 2026 Harshyt Goel
+
+OzLabs modifications add declarative input validation, safe deterministic generation,
+component-focused flow exploration, grounded code evidence, tests, CI, security policy,
+and governed examples. See UPSTREAM.md for the exact archive digest, modification ledger,
+and update-review procedure.
+
+The original demo.gif and media/demo-900.gif are retained from the pinned upstream tree
+as visual concept documentation. Generated Agent Recorder artifacts are OzLabs examples.
+No remote font, JavaScript, stylesheet, or other third-party runtime asset is bundled or
+loaded by generated atlas output.

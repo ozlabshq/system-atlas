@@ -1,32 +1,68 @@
 # Atlas design language
 
-The reference was a "codebase as interactive isometric diagram" screenshot: khaki paper, black hatched isometric structures, a left index of components, a right panel with *What it does / How it's built / Condition*, moving dots that are data packets you can inspect, hover to read, go inside a structure to see its steps, pan/zoom. Keep that grammar.
+Keep the upstream identity—light khaki paper, black isometric structures, a component index, a reading panel, and visible packets—but apply it through a safe, accessible component-focus interface.
 
 ## Layout
 
-- **Top strip** — stats (system, model roles, chapter n/N, structures shown n/N, questions open·routed·resolved) + controls: `◂ Back`, `Next ▸` (primary), `‖ Pause / ▸ Play`, `Trace one step`, `Refit`.
-- **Left index** — grouped buttons (code · name · count). Unrevealed structures dimmed with `ch N` (click → jump to that chapter). New-in-this-chapter gets a dashed outline. Ghost (not built) = dashed border.
-- **Canvas** — isometric SVG, pan by drag, wheel zoom, `+/−`. Chapter rail top-left (numbered squares + title). Flow picker bottom-left on the last chapter only.
-- **Right panel** — tabs *What it does / How it's built / Open questions*. Nothing selected → the chapter story (title, lede, 2–3 sentences, "New in this chapter" chips, Back/Next). Structure selected → eyebrow (code · pinned/hovering · new), name, status chip, one-sentence `one`, then `Read more` and `Steps in execution` as `<details>`. Packet selected → route + representative JSON payload.
-- **Hint bar** — keys: `enter / ] next chapter · [ back · hover to read · click to pin · → go inside · ← come out · click a dot to inspect`.
+- **Top strip:** atlas title, bounded data-driven stats, chapter/components/open-question counts, and Back, Next, Play/Pause, Step, and Reset controls.
+- **Component index:** grouped semantic buttons. Unrevealed components remain discoverable with their chapter number. Focused paths stay strong; unrelated components dim.
+- **Canvas:** one SVG isometric map with chapter rail, pan, zoom, fixed local arrow marker, selectable edges, packet marker, and keyboard-activatable components.
+- **Details panel:** semantic What / How / Questions tabs. In focus mode it adds inbound/outbound/full scope controls, a connected-flow selector, hop timeline, evidence cards, and a representative packet.
+- **Narrow screens:** stack index, canvas, and panel; allow page scrolling; keep required controls visible without hover; keep touch targets at least 44 CSS pixels.
+- **Hint/live region:** document keyboard shortcuts and announce chapter, focus, scope, hop, playback, and reset changes without flooding assistive technology.
 
 ## Palette and type
 
-Paper `#E6DFBE` · ink `#17170F` · muted `#6E6B54` · rule `#B9B293` · face `#EFE9CC` · grid `#CFC8A3`; dark theme swaps to dark olive paper `#1E1D15` / pale ink `#E6DFBE`. Tokens on `:root`, redefined under `prefers-color-scheme: dark` (guarded `:not([data-theme="light"])`) and `[data-theme="dark"]`. One face: IBM Plex Mono (Google Fonts) with a monospace fallback. Key phrases use `<mark>` = ink background, paper text. Buttons: 1.5px ink border + 2px hard shadow; primary = inverted.
+Use local system monospace only; generated output must not fetch fonts. Current light tokens are paper `#f4f0dc`, secondary paper `#e8e1be`, face `#fffdf2`, ink `#151711`, muted `#4f513f`, rule `#777861`, focus `#9b2c16`, success `#17633c`, and warning `#815600`.
+
+Primary and secondary normal text must meet WCAG AA. Meaningful control boundaries and focus indicators need at least 3:1 contrast. Planned/ghost state may use dashed geometry and labels, but not low contrast alone. Keep hard borders/shadows and the restrained paper identity; do not add gradients, glass effects, remote icon sets, or decorative animation.
 
 ## Isometric grammar
 
-- Tile 72×36; `P(gx,gy,z) = [(gx−gy)·36, (gx+gy)·18 − z]`. Structures sorted by `gx+gy+w+d` for painter's order. Hops are ground-plane polylines with diamond bend markers; route from footprint centre to centre with one bend (`xy` or `yx`); **return hops take the other bend** so request and reply dots don't overlap.
-- **Shapes by role** (the user asked for "better box shapes"): `tall` = the brain (big block with a ridge line); `store` = three stacked drums (memory, ledgers, directories); `cards` = a deck of five thin slabs (tools); `slab` = wide flat hatched top (existing backend); `screen` = thin slab with an inset rectangle and text lines (surfaces: web chat, mobile, device); `gate` = box with a dark band (confirm/approval); `job` = hatched-top box (scheduled passes); `box` = everything else. Ghosts: dashed outline, no fill.
-- **Labels** (the user asked for "better labelling"): a 1–2-letter code chip on the top face **and** a readable uppercase `short` name (≤14 chars) on a paper-coloured tag under the front corner of every structure. Ghost labels dashed/muted.
-- New-in-chapter: pulsing dashed halo on the ground footprint (respect `prefers-reduced-motion`). Selected: top face tinted + chip inverted + label inverted.
-- Packets: ink dot with paper stroke; label visible on chapters 1–N−1 (always) and on hover/selection in the last chapter; clicking pauses everything and opens the payload. Dot pauses briefly at each hop and longer at loop start.
-- Inside view: steps laid diagonally (`gx 2+i·3.4, gy 2+i·0.6`, 2×2 footprint) with a single packet walking them; breadcrumb replaces the rail; `← Come back out`.
+- Project grid coordinates with `P(x,y,z) = [(x-y)·42, (x+y)·22-z]`.
+- Sort components by `x+y` before painting.
+- Geometry is bounded declarative numeric data; component kinds come from the fixed schema enum.
+- Routes are centre-to-centre ground-plane polylines with one `xy` or `yx` bend and the local `#arrow` marker.
+- Never accept data-controlled SVG element names, attributes, styles, `href`, marker URLs, IDs, or raw SVG.
+- Labels combine the short code and short name through SVG `textContent`.
+- Active focus uses the focus color and stronger stroke; unrelated nodes and edges dim but preserve surrounding context.
+- The active hop has a packet marker. In reduced-motion mode, it is static until the user explicitly chooses Play; manual Step always remains available.
 
-## Copy rules
+## Component-focus grammar
 
-Plain words from the person's side (per the glossary): "confirm card" not "HITL prompt". Structure names are nouns; `one` is a single sentence; `what` is for a non-engineer; `how` names files, tables, APIs with `<code>`; `cond` items are questions or tasks, one line each. Chapter ledes are one sentence; stories 2–3 sentences with one `<mark>` idea. Numbers carry their date and source.
+Activating a component is stronger than ordinary selection:
 
-## Progressive-disclosure recipe
+1. snapshot the prior atlas state;
+2. reveal the complete map as context;
+3. compute inbound, outbound, or full reachability with finite visited sets;
+4. highlight relevant nodes/hops and dim the rest;
+5. show connected flows and an ordered, selectable hop timeline;
+6. show source path, symbol, source range, status, and endpoint/event/table evidence for the selected hop;
+7. reset to the exact snapshot.
 
-1. You and X (2 structures, one hop each way) → 2. Knowing (context + memory) → 3. Doing (tools + backend) → 4. Asking first (gate) → 5. Learning (hooks, signals, log) → 6. Reflecting (nightly job) → 7. Many voices (characters + directory) → 8. Keeping it honest (evals, o11y) → 9. Later (ghosts) → 10. The whole system (flow picker). Adapt the nouns; keep the shape: each chapter adds ≤3 structures and one flow that only touches revealed structures.
+See `component-flow-exploration.md` for traversal and restoration semantics.
+
+## Safe copy rules
+
+All atlas-authored values are plain text. Structure names are nouns; `one` is one sentence; `what` explains behavior to a non-engineer; `how` names implementation surfaces without embedding markup; steps use a name plus description. Chapter ledes are one sentence and stories are arrays of short paragraphs.
+
+Do not put HTML, Markdown links, style strings, URLs, source excerpts, or event-handler-like content into fields. Code paths and symbols render in text-only `code`/`pre` elements. Representative payloads are synthetic/redacted JSON and are never presented as measured production traffic.
+
+## Progressive disclosure
+
+- Start with the smallest meaningful interaction, usually two components and one flow.
+- Reveal no more than three components per chapter.
+- A chapter can reference only flows whose endpoints have already been revealed.
+- Add a chapter for each major architecture capability or review question, not each file.
+- The final chapter has an empty `reveal` array and references every flow.
+- For large systems, keep chapters sparse and rely on component focus plus flow filtering instead of rendering all labels as an undifferentiated overview.
+
+## Interaction and accessibility
+
+- Component index buttons are the keyboard-equivalent route to SVG activation.
+- SVG components and hit paths expose role, name, `tabindex`, Enter, and Space activation.
+- Tabs use `tablist`, `tab`, `tabpanel`, `aria-selected`, and roving tab focus.
+- Global shortcuts never override buttons, selects, inputs, textareas, links, or editable content.
+- Respect `prefers-reduced-motion`; no continuous motion starts automatically when reduction is requested.
+- Pause animation when the page is hidden.
+- Preserve visible focus, semantic labels, and all actions at 320px and larger.

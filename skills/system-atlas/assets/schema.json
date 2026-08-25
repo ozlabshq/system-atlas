@@ -1,0 +1,201 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ozlabshq/system-atlas/blob/main/skills/system-atlas/assets/schema.json",
+  "title": "System Atlas declarative input",
+  "description": "Structural contract. validate.mjs additionally enforces graph references, uniqueness, disclosure order, evidence, payload safety, and output-path semantics.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "meta", "groups", "nodes", "flows", "chapters", "decisions", "howBuilt"],
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "meta": { "$ref": "#/$defs/meta" },
+    "groups": { "type": "array", "minItems": 1, "maxItems": 30, "items": { "$ref": "#/$defs/group" } },
+    "nodes": { "type": "array", "minItems": 1, "maxItems": 300, "items": { "$ref": "#/$defs/node" } },
+    "flows": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/flow" } },
+    "chapters": { "type": "array", "minItems": 2, "maxItems": 50, "items": { "$ref": "#/$defs/chapter" } },
+    "decisions": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/decision" } },
+    "howBuilt": { "type": "array", "maxItems": 40, "items": { "$ref": "#/$defs/text1000" } }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$" },
+    "code": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,4}$" },
+    "text40": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "text80": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "text100": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "text160": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "text500": { "type": "string", "minLength": 1, "maxLength": 500 },
+    "text1000": { "type": "string", "minLength": 1, "maxLength": 1000 },
+    "text2000": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "text3000": { "type": "string", "minLength": 1, "maxLength": 3000 },
+    "relativePath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240,
+      "pattern": "^(?!/|~|[A-Za-z]:)(?!.*\\\\)(?!.*//)(?!.*(?:^|/)\\.\\.?/)(?![A-Za-z][A-Za-z0-9+.-]*:).+$"
+    },
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "intro", "oneParagraph", "outputs", "sourcePath", "buildCommand"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "intro": { "$ref": "#/$defs/text2000" },
+        "oneParagraph": { "$ref": "#/$defs/text3000" },
+        "outputs": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["html", "markdown"],
+          "properties": {
+            "html": { "$ref": "#/$defs/relativePath" },
+            "markdown": { "$ref": "#/$defs/relativePath" }
+          }
+        },
+        "sourcePath": { "$ref": "#/$defs/relativePath" },
+        "buildCommand": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "stats": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["label", "value"],
+            "properties": { "label": { "$ref": "#/$defs/text40" }, "value": { "$ref": "#/$defs/text80" } }
+          }
+        },
+        "costModel": { "type": "array", "maxItems": 30, "items": { "$ref": "#/$defs/text500" } },
+        "platformGives": { "$ref": "#/$defs/text2000" },
+        "weOwn": { "$ref": "#/$defs/text2000" }
+      }
+    },
+    "group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title"],
+      "properties": { "id": { "$ref": "#/$defs/id" }, "title": { "$ref": "#/$defs/text80" } }
+    },
+    "geometry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "width", "depth", "height"],
+      "properties": {
+        "x": { "type": "number", "minimum": -100, "maximum": 100 },
+        "y": { "type": "number", "minimum": -100, "maximum": 100 },
+        "width": { "type": "number", "minimum": 0.5, "maximum": 20 },
+        "depth": { "type": "number", "minimum": 0.5, "maximum": 20 },
+        "height": { "type": "number", "minimum": 8, "maximum": 160 }
+      }
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "description"],
+      "properties": { "name": { "$ref": "#/$defs/text100" }, "description": { "$ref": "#/$defs/text1000" } }
+    },
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "text", "status"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "text": { "$ref": "#/$defs/text1000" },
+        "status": { "enum": ["open", "resolved", "routed"] },
+        "answer": { "$ref": "#/$defs/text2000" },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "route": { "type": "string", "minLength": 1, "maxLength": 300 }
+      },
+      "allOf": [
+        { "if": { "properties": { "status": { "const": "resolved" } }, "required": ["status"] }, "then": { "required": ["answer", "date"] } },
+        { "if": { "properties": { "status": { "const": "routed" } }, "required": ["status"] }, "then": { "required": ["route"] } }
+      ]
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "code", "name", "short", "group", "geometry", "kind", "one", "what", "how", "steps", "questions"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "code": { "$ref": "#/$defs/code" },
+        "name": { "$ref": "#/$defs/text100" },
+        "short": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "group": { "$ref": "#/$defs/id" },
+        "geometry": { "$ref": "#/$defs/geometry" },
+        "kind": { "enum": ["box", "tall", "store", "cards", "slab", "screen", "gate", "job"] },
+        "ghost": { "type": "boolean" },
+        "one": { "$ref": "#/$defs/text500" },
+        "what": { "$ref": "#/$defs/text3000" },
+        "how": { "$ref": "#/$defs/text3000" },
+        "steps": { "type": "array", "maxItems": 30, "items": { "$ref": "#/$defs/step" } },
+        "questions": { "type": "array", "maxItems": 30, "items": { "$ref": "#/$defs/question" } }
+      }
+    },
+    "lineRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start", "end"],
+      "properties": { "start": { "type": "integer", "minimum": 1 }, "end": { "type": "integer", "minimum": 1 } }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "symbol", "lineRange", "status"],
+      "properties": {
+        "path": { "$ref": "#/$defs/relativePath" },
+        "symbol": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "lineRange": { "$ref": "#/$defs/lineRange" },
+        "status": { "enum": ["verified", "inferred", "planned"] },
+        "endpoint": { "type": "string", "maxLength": 200 },
+        "event": { "type": "string", "maxLength": 200 },
+        "table": { "type": "string", "maxLength": 200 },
+        "note": { "type": "string", "maxLength": 600 }
+      },
+      "anyOf": [{ "required": ["endpoint"] }, { "required": ["event"] }, { "required": ["table"] }]
+    },
+    "hop": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "from", "to", "label", "bend", "payload", "evidence"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "from": { "$ref": "#/$defs/id" },
+        "to": { "$ref": "#/$defs/id" },
+        "label": { "$ref": "#/$defs/text160" },
+        "bend": { "enum": ["xy", "yx"] },
+        "payload": {},
+        "evidence": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "#/$defs/evidence" } }
+      }
+    },
+    "flow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "hops"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/text100" },
+        "hops": { "type": "array", "maxItems": 1000, "items": { "$ref": "#/$defs/hop" } }
+      }
+    },
+    "chapter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "reveal", "lede", "story", "flowIds"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "reveal": { "type": "array", "maxItems": 3, "items": { "$ref": "#/$defs/id" } },
+        "lede": { "$ref": "#/$defs/text1000" },
+        "story": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "type": "string", "minLength": 1, "maxLength": 1200 } },
+        "flowIds": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/id" } }
+      }
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["axis", "decision", "adrPath"],
+      "properties": {
+        "axis": { "$ref": "#/$defs/text100" },
+        "decision": { "$ref": "#/$defs/text1000" },
+        "adrPath": { "$ref": "#/$defs/relativePath" }
+      }
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "@ozlabshq/system-atlas",
+  "version": "1.0.0-ozlabs.1",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic, validated, self-contained architecture atlas generator",
+  "engines": {
+    "node": ">=20 <23"
+  },
+  "scripts": {
+    "syntax": "node tests/syntax-check.mjs",
+    "test": "node --test",
+    "build:example": "node skills/system-atlas/assets/build.mjs --input examples/agent-recorder/atlas/data.json --output-root examples/agent-recorder",
+    "check:example": "node skills/system-atlas/assets/build.mjs --input examples/agent-recorder/atlas/data.json --output-root examples/agent-recorder --check",
+    "scan:external": "node tests/static-scan.mjs examples/agent-recorder/atlas.html",
+    "verify": "npm run syntax && npm test && npm run build:example && npm run check:example && npm run scan:external"
+  }
+}

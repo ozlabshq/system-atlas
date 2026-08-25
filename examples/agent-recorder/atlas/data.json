@@ -1,0 +1,367 @@
+{
+  "schemaVersion": "1.0",
+  "meta": {
+    "title": "Agent Recorder",
+    "intro": "A public-safe architecture atlas of Agent Recorder's command capture, redaction, trace, evaluation, and replay surfaces.",
+    "oneParagraph": "Agent Recorder wraps a command, captures bounded output and optional git evidence, redacts sensitive values before persistence, writes a JSONL event trace plus private artifacts, and exposes inspect, evaluation, replay-packet, and comparison commands over those recorded files.",
+    "outputs": {
+      "html": "atlas.html",
+      "markdown": "SYSTEM.md"
+    },
+    "sourcePath": "atlas/data.json",
+    "buildCommand": "node ../../skills/system-atlas/assets/build.mjs --input atlas/data.json --output-root .",
+    "stats": [
+      { "label": "Source revision", "value": "503c3e2" },
+      { "label": "Evidence", "value": "repository paths + symbols" }
+    ],
+    "costModel": [
+      "Generation is local and uses only Node.js built-ins.",
+      "The generated HTML makes no runtime network requests."
+    ],
+    "platformGives": "Python subprocess, filesystem, hashing, and command-line primitives.",
+    "weOwn": "Run containment, redaction, trace semantics, artifact integrity checks, evaluation, and replay guidance."
+  },
+  "groups": [
+    { "id": "entry", "title": "Command surface" },
+    { "id": "capture", "title": "Capture and safety" },
+    { "id": "record", "title": "Recorded evidence" },
+    { "id": "review", "title": "Review and reuse" }
+  ],
+  "nodes": [
+    {
+      "id": "cli",
+      "code": "CLI",
+      "name": "Command router",
+      "short": "Commands",
+      "group": "entry",
+      "geometry": { "x": 1, "y": 2, "width": 2.8, "depth": 2.2, "height": 38 },
+      "kind": "gate",
+      "one": "Parses run, inspect, report, eval, replay, replay-packet, and compare commands.",
+      "what": "The command router turns a user invocation into one bounded Agent Recorder operation and returns an operation-specific exit code.",
+      "how": "argparse subcommands bind directly to small handler functions that call the recorder, evaluator, or replay helpers.",
+      "steps": [
+        { "name": "Parse", "description": "Build the command parser and validate the selected subcommand." },
+        { "name": "Dispatch", "description": "Call the bound handler with explicit arguments." },
+        { "name": "Return", "description": "Propagate a stable process exit code and artifact path." }
+      ],
+      "questions": [
+        { "id": "Q-CLI1", "text": "Should report rendering remain a minimal built-in HTML surface?", "status": "open" }
+      ]
+    },
+    {
+      "id": "recorder",
+      "code": "REC",
+      "name": "Recorder",
+      "short": "Recorder",
+      "group": "capture",
+      "geometry": { "x": 5, "y": 2, "width": 3.2, "depth": 2.5, "height": 74 },
+      "kind": "tall",
+      "one": "Runs a command with bounded stdout and stderr capture and emits lifecycle evidence.",
+      "what": "Recorder creates a private run directory, executes one command, enforces timeout and output limits, writes artifacts, and records run_start, command, git_diff, and run_end events.",
+      "how": "subprocess.Popen streams into capped buffers while helpers enforce private permissions, run-root containment, optional diff capture, and redacted event fields.",
+      "steps": [
+        { "name": "Prepare run", "description": "Sanitize the run name, create a contained private directory, and open the trace." },
+        { "name": "Execute", "description": "Stream stdout and stderr into bounded buffers while waiting with a timeout." },
+        { "name": "Persist", "description": "Redact text, write private artifacts, hash them, and append terminal events." }
+      ],
+      "questions": [
+        { "id": "Q-REC1", "text": "Should command execution gain a pluggable sandbox boundary?", "status": "routed", "route": "security design review" }
+      ]
+    },
+    {
+      "id": "redactor",
+      "code": "RED",
+      "name": "Redaction boundary",
+      "short": "Redaction",
+      "group": "capture",
+      "geometry": { "x": 8.8, "y": 5.2, "width": 2.6, "depth": 2.1, "height": 44 },
+      "kind": "gate",
+      "one": "Removes credential-shaped text and command arguments before persistence.",
+      "what": "The redaction boundary recognizes sensitive flags, inline flag values, common token formats, and private-key blocks.",
+      "how": "Compiled regular expressions and an allowlisted sensitive-flag set transform argv and captured text to [REDACTED].",
+      "steps": [
+        { "name": "Inspect arguments", "description": "Detect separate and inline secret-bearing flags." },
+        { "name": "Inspect text", "description": "Apply credential-shape patterns to captured strings." },
+        { "name": "Replace", "description": "Persist only redacted placeholders for matched values." }
+      ],
+      "questions": [
+        { "id": "Q-RED1", "text": "Are redaction patterns sufficient for every provider token family?", "status": "open" }
+      ]
+    },
+    {
+      "id": "trace",
+      "code": "TRC",
+      "name": "Trace event model",
+      "short": "Trace JSONL",
+      "group": "record",
+      "geometry": { "x": 12.2, "y": 5.2, "width": 3.1, "depth": 2.4, "height": 48 },
+      "kind": "store",
+      "one": "Defines and reads the append-only JSONL event vocabulary.",
+      "what": "Each trace event carries an event type, run identity, timestamp, optional agent and model labels, and an open data object.",
+      "how": "A dataclass serializes sorted compact JSON; the reader reconstructs events line by line and the validator checks required top-level fields and event types.",
+      "steps": [
+        { "name": "Create", "description": "Assign a run ID and UTC timestamp." },
+        { "name": "Serialize", "description": "Write deterministic compact JSON for one event." },
+        { "name": "Read", "description": "Parse non-empty JSONL lines back into TraceEvent instances." }
+      ],
+      "questions": [
+        { "id": "Q-TRC1", "text": "Should trace data fields move to versioned per-event schemas?", "status": "open" }
+      ]
+    },
+    {
+      "id": "artifacts",
+      "code": "ART",
+      "name": "Private run artifacts",
+      "short": "Artifacts",
+      "group": "record",
+      "geometry": { "x": 7.7, "y": 9.2, "width": 3.4, "depth": 2.6, "height": 42 },
+      "kind": "store",
+      "one": "Stores stdout, stderr, optional diff content, and hashes inside one run directory.",
+      "what": "Artifacts keep captured evidence separate from the event stream while trace events record their relative paths, sizes, hashes, and truncation state.",
+      "how": "Recorder writes files with private permissions and replay helpers reject absolute paths, traversal, and escapes outside the run root.",
+      "steps": [
+        { "name": "Write", "description": "Persist redacted output and diff text with private file modes." },
+        { "name": "Reference", "description": "Record relative paths and hashes in the trace." },
+        { "name": "Verify", "description": "Recompute hashes before run comparisons." }
+      ],
+      "questions": [
+        { "id": "Q-ART1", "text": "Should large artifacts move to a content-addressed store?", "status": "resolved", "answer": "Not in the bounded alpha; private per-run files remain the explicit storage model.", "date": "2026-08-25" }
+      ]
+    },
+    {
+      "id": "evaluator",
+      "code": "EVL",
+      "name": "Evaluation engine",
+      "short": "Evaluator",
+      "group": "review",
+      "geometry": { "x": 3.5, "y": 11.7, "width": 3, "depth": 2.3, "height": 50 },
+      "kind": "job",
+      "one": "Checks trace shape and optional artifact and changed-path assertions.",
+      "what": "The evaluator loads a JSON or small YAML suite, validates every trace event, then runs structured or legacy assertions against captured artifacts and changed files.",
+      "how": "Pure Python helpers return EvalFinding records that the CLI summarizes as PASS or FAIL without executing recorded commands.",
+      "steps": [
+        { "name": "Load suite", "description": "Read JSON or the supported minimal YAML subset." },
+        { "name": "Validate trace", "description": "Check each event against the trace contract." },
+        { "name": "Evaluate evidence", "description": "Apply artifact regex and diff-path policies and summarize findings." }
+      ],
+      "questions": [
+        { "id": "Q-EVL1", "text": "Which additional assertion types are required before a stable release?", "status": "open" }
+      ]
+    },
+    {
+      "id": "replay",
+      "code": "RPL",
+      "name": "Replay and compare",
+      "short": "Replay",
+      "group": "review",
+      "geometry": { "x": 11.7, "y": 10.2, "width": 3.2, "depth": 2.5, "height": 58 },
+      "kind": "screen",
+      "one": "Builds safe replay guidance and compares recorded evidence without executing it.",
+      "what": "Replay creates a dry-run plan or sanitized handoff packet; compare recomputes artifact hashes and reports whether two runs agree on command, exits, stdout, stderr, and diff evidence.",
+      "how": "Path containment helpers resolve only relative artifacts beneath the run directory, and replay packets state that execution is intentionally not implemented.",
+      "steps": [
+        { "name": "Read trace", "description": "Locate lifecycle, command, diff, and terminal events." },
+        { "name": "Resolve artifacts", "description": "Reject absolute, traversing, or escaping paths." },
+        { "name": "Explain or compare", "description": "Render a handoff packet or recompute hash equality." }
+      ],
+      "questions": [
+        { "id": "Q-RPL1", "text": "What isolation contract is required before any executed replay exists?", "status": "routed", "route": "future threat model" }
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "command-dispatch",
+      "name": "Command dispatch",
+      "hops": [
+        {
+          "id": "dispatch-run",
+          "from": "cli",
+          "to": "recorder",
+          "label": "validated run request",
+          "bend": "xy",
+          "payload": { "command": ["python", "-m", "example"], "captureDiff": false },
+          "evidence": [
+            { "path": "src/agent_recorder/cli.py", "symbol": "_cmd_run", "lineRange": { "start": 12, "end": 37 }, "status": "verified", "endpoint": "CLI: agent-recorder run" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "safe-trace",
+      "name": "Redacted trace capture",
+      "hops": [
+        {
+          "id": "record-redact",
+          "from": "recorder",
+          "to": "redactor",
+          "label": "raw argv and captured text",
+          "bend": "xy",
+          "payload": { "argv": ["tool", "--token", "synthetic-value"], "stdout": "bounded output" },
+          "evidence": [
+            { "path": "src/agent_recorder/core.py", "symbol": "Recorder.run", "lineRange": { "start": 125, "end": 158 }, "status": "verified", "event": "run_start preparation" },
+            { "path": "src/agent_recorder/redact.py", "symbol": "redact_argv / redact_text", "lineRange": { "start": 20, "end": 79 }, "status": "verified", "event": "redaction" }
+          ]
+        },
+        {
+          "id": "redact-trace",
+          "from": "redactor",
+          "to": "trace",
+          "label": "redacted lifecycle events",
+          "bend": "xy",
+          "payload": { "eventType": "command", "exitCode": 0, "stdoutPath": "stdout.txt" },
+          "evidence": [
+            { "path": "src/agent_recorder/core.py", "symbol": "emit / Recorder.run", "lineRange": { "start": 149, "end": 158 }, "status": "verified", "event": "run_start" },
+            { "path": "src/agent_recorder/core.py", "symbol": "Recorder.run", "lineRange": { "start": 201, "end": 259 }, "status": "verified", "event": "command, git_diff, run_end" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "artifact-write",
+      "name": "Private artifact persistence",
+      "hops": [
+        {
+          "id": "record-artifacts",
+          "from": "recorder",
+          "to": "artifacts",
+          "label": "redacted files and hashes",
+          "bend": "yx",
+          "payload": { "paths": ["stdout.txt", "stderr.txt", "diff.patch"], "mode": "private" },
+          "evidence": [
+            { "path": "src/agent_recorder/core.py", "symbol": "_write_private_text / Recorder.run", "lineRange": { "start": 201, "end": 248 }, "status": "verified", "table": "run directory files" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "evaluate-run",
+      "name": "Evaluate recorded run",
+      "hops": [
+        {
+          "id": "cli-eval",
+          "from": "cli",
+          "to": "evaluator",
+          "label": "evaluation request",
+          "bend": "yx",
+          "payload": { "suite": "evals/basic.json" },
+          "evidence": [
+            { "path": "src/agent_recorder/cli.py", "symbol": "_cmd_eval", "lineRange": { "start": 53, "end": 56 }, "status": "verified", "endpoint": "CLI: agent-recorder eval" }
+          ]
+        },
+        {
+          "id": "eval-trace",
+          "from": "evaluator",
+          "to": "trace",
+          "label": "trace events and assertion findings",
+          "bend": "yx",
+          "payload": { "checks": ["schema", "artifact_regex", "diff_path_policy"] },
+          "evidence": [
+            { "path": "src/agent_recorder/eval.py", "symbol": "evaluate_run", "lineRange": { "start": 174, "end": 204 }, "status": "verified", "event": "evaluation findings" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "replay-review",
+      "name": "Replay packet and comparison",
+      "hops": [
+        {
+          "id": "cli-replay",
+          "from": "cli",
+          "to": "replay",
+          "label": "replay or compare request",
+          "bend": "xy",
+          "payload": { "mode": "replay-packet", "format": "markdown" },
+          "evidence": [
+            { "path": "src/agent_recorder/cli.py", "symbol": "_cmd_replay / _cmd_replay_packet / _cmd_compare", "lineRange": { "start": 59, "end": 78 }, "status": "verified", "endpoint": "CLI: replay, replay-packet, compare" }
+          ]
+        },
+        {
+          "id": "replay-trace",
+          "from": "replay",
+          "to": "trace",
+          "label": "read lifecycle and command events",
+          "bend": "xy",
+          "payload": { "events": ["run_start", "command", "git_diff", "run_end"] },
+          "evidence": [
+            { "path": "src/agent_recorder/replay.py", "symbol": "replay_packet", "lineRange": { "start": 13, "end": 29 }, "status": "verified", "event": "trace read" }
+          ]
+        },
+        {
+          "id": "replay-artifacts",
+          "from": "replay",
+          "to": "artifacts",
+          "label": "contained artifact reads and hash checks",
+          "bend": "yx",
+          "payload": { "verify": ["stdout", "stderr", "diff"] },
+          "evidence": [
+            { "path": "src/agent_recorder/replay.py", "symbol": "_artifact_path", "lineRange": { "start": 99, "end": 114 }, "status": "verified", "event": "artifact path containment" },
+            { "path": "src/agent_recorder/replay.py", "symbol": "compare_runs", "lineRange": { "start": 212, "end": 293 }, "status": "verified", "event": "run comparison" }
+          ]
+        }
+      ]
+    }
+  ],
+  "chapters": [
+    {
+      "id": "capture-front-door",
+      "title": "Capture starts at one command boundary",
+      "reveal": ["cli", "recorder"],
+      "lede": "The command router validates intent before Recorder creates a run.",
+      "story": ["The CLI keeps each operation narrow and explicit.", "Recorder owns execution, limits, and lifecycle evidence."],
+      "flowIds": ["command-dispatch"]
+    },
+    {
+      "id": "redaction-trace",
+      "title": "Sensitive values cross a redaction boundary",
+      "reveal": ["redactor", "trace"],
+      "lede": "Arguments and output are redacted before lifecycle events are persisted.",
+      "story": ["The trace is an append-only account of a run, not a raw terminal dump.", "Each event is explicit about type, run identity, time, and evidence metadata."],
+      "flowIds": ["safe-trace"]
+    },
+    {
+      "id": "private-artifacts",
+      "title": "Large evidence stays in private files",
+      "reveal": ["artifacts"],
+      "lede": "Trace events point to bounded files and their hashes.",
+      "story": ["stdout, stderr, and optional diff content stay under one contained run directory.", "Relative paths and recomputed hashes support later inspection."],
+      "flowIds": ["artifact-write"]
+    },
+    {
+      "id": "evaluation",
+      "title": "Evaluation reads evidence without replaying commands",
+      "reveal": ["evaluator"],
+      "lede": "Suites check trace shape, artifact content, and changed-path policy.",
+      "story": ["Evaluation is deterministic over the recorded run directory.", "Findings are summarized as PASS or FAIL for automation."],
+      "flowIds": ["evaluate-run"]
+    },
+    {
+      "id": "replay-review",
+      "title": "Replay is guidance, comparison is evidence",
+      "reveal": ["replay"],
+      "lede": "The alpha surface explains or compares a run but intentionally does not execute it.",
+      "story": ["Packets summarize provenance and artifacts for another agent.", "Comparison verifies actual artifact hashes before declaring two runs the same."],
+      "flowIds": ["replay-review"]
+    },
+    {
+      "id": "whole-system",
+      "title": "The complete evidence loop",
+      "reveal": [],
+      "lede": "Every command, safety boundary, artifact, and review surface is visible together.",
+      "story": ["Focus any component to traverse its inbound, outbound, or full connected graph.", "Select a hop to inspect the repository path, symbol, source range, and representative packet that grounds the connection."],
+      "flowIds": ["command-dispatch", "safe-trace", "artifact-write", "evaluate-run", "replay-review"]
+    }
+  ],
+  "decisions": [
+    { "axis": "Input safety", "decision": "Atlas input is declarative JSON validated before any output write.", "adrPath": "SECURITY.md" },
+    { "axis": "Replay boundary", "decision": "The Agent Recorder example depicts dry-run replay guidance, not executed replay.", "adrPath": "examples/agent-recorder/SYSTEM.md" },
+    { "axis": "Publication", "decision": "Example payloads are synthetic and evidence paths are repository-relative public source paths.", "adrPath": "examples/agent-recorder/atlas/data.json" }
+  ],
+  "howBuilt": [
+    "Read the Agent Recorder source at revision 503c3e2858a2d3349e42e5f9a1c7a456cf366c8b.",
+    "Map only public repository modules, symbols, and line ranges into declarative data.json.",
+    "Validate semantic references and evidence before deterministic generation.",
+    "Render all atlas-authored text with DOM textContent; embed JSON with script-breakout escaping; load no remote assets."
+  ]
+}
