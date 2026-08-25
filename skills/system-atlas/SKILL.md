@@ -1,59 +1,117 @@
 ---
 name: system-atlas
-description: Build and maintain an explorable, progressively-disclosed isometric "atlas" of a system's architecture — an interactive page (hover to read, click to pin, go inside for steps, moving data packets you can inspect, chapters that reveal the system a few structures at a time) plus a generated text twin (SYSTEM.md) and question tracking by ID, all from one data file in the repo. Use this whenever someone wants to discuss, design, review, or explain an architecture visually — "make an atlas", "map the system", "make the architecture explorable", "visualize the codebase/agent/pipeline so we can talk about it", "a diagram I can click around", "walk me through how it fits together", or when an architecture discussion is producing a pile of open questions that need tracking across feedback rounds. Also use it to update an existing atlas after decisions change.
+description: Build a validated, explorable architecture atlas from declarative JSON, with progressive chapters, component-focused flow traversal, grounded code evidence, a generated SYSTEM.md twin, and stale-output/security gates. Use when someone asks to map, review, explain, or update a codebase, agent, pipeline, service, or architecture visually across feedback rounds.
 ---
 
 # System Atlas
 
-An atlas is one data file that renders two views: an **interactive isometric map** (a single self-contained HTML file), and a **generated text twin** (`SYSTEM.md`) with the decisions table, every structure, the flows, and the open questions by ID. The data file is the only thing anyone edits; both views rebuild from it. It sits beside a hand-written glossary (`CONTEXT.md`) and ADRs.
+A System Atlas has one editable source, `data.json`, and two generated outputs:
 
-The reason for this shape: an architecture discussion produces decisions, questions, and vocabulary faster than any one document can hold, and the person you are discussing with wants to *see* the system, not read it. The map is for them; the text twin is for the repo and for you next session; the single source is what keeps the two honest.
+- `atlas.html`: a self-contained, offline isometric map.
+- `SYSTEM.md`: the matching text twin for repository and future-session context.
 
-This skill was distilled from building a real agent-architecture atlas across one long design session and several rounds of feedback. The user's corrections from that session are the rules below; `references/process-and-lessons.md` has the story.
+The JSON input is data, never executable code. The generator validates the entire model before writing, renders atlas-authored values as text, and records generator/schema/source-digest metadata in both outputs.
 
-## When to reach for it — and when not
+## When to use it
 
-Use it when the system is new enough that vocabulary, decisions, and questions are still moving, and there will be more than one feedback round. Don't use it for a finished system that only needs a README, or for one diagram in a PR.
+Use System Atlas when architecture vocabulary, evidence, decisions, and questions are still moving; when there will be several review rounds; or when a reader needs to inspect how components connect rather than see one static overview.
 
-## Process
+Prefer a static editorial diagram for a small, settled explanation or a one-off PR figure. Do not use an atlas to publish secrets, private source excerpts, production payloads, or unverified architecture claims.
 
-Follow the order — each step was earned by a correction the first time round.
+## Required process
 
-1. **Read the inputs before drawing.** The vision doc, the repo's existing surfaces, and whatever prior art the user allows (ask — they may forbid a branch or a source). If you will build on a framework, read its docs first; hand long docs to a subagent with your specific design questions and have it return a primer with gotchas and a "what it does not give us" list. Drawing before this produces boxes that don't map to anything real.
-2. **Discuss before drawing.** Propose the structure in chat, mapped to the runtime's real primitives, and ask only the questions you cannot derive from the repo. Take defaults for the rest and say which. Ask as plain chat text.
-3. **First atlas — the whole system.** Copy `assets/` into the atlas home (`template.html`, `build.mjs`, and `data.example.mjs` renamed to `data.mjs`), fill the data, build, publish. **Where the atlas home is depends on the repo's docs policy.** Some repos commit design docs freely — then `docs/<system>/atlas/` in-tree is right. Other repos deliberately commit only ADRs and `CONTEXT.md`, with specs and evidence going to the issue tracker instead; in that case put the atlas, `SYSTEM.md` and `research/` in a git-ignored scratch directory and attach `SYSTEM.md` plus the research to the spec issue as comments when the spec is published, keeping only `docs/<system>/adr/` and `docs/<system>/CONTEXT.md` in-tree. Ask which policy applies before committing anything. Learned the hard way: committing the whole set produced a 3,900-line docs PR and four review rounds reconciling three restatements of one design — with ADRs plus a glossary only, there is one place to be consistent. If your agent has a design-guidance skill for HTML artifacts, load it before touching the template; read `references/design-language.md` for the visual rules either way.
-4. **Progressive disclosure.** A whole system at once reads as noise ("hard to parse" was the first correction). Ten-ish chapters; each adds at most three structures and runs one small flow that only touches revealed structures; the last chapter shows everything with a flow picker. Unrevealed structures stay in the index, dimmed, with their chapter number. Panels are summary-first: one sentence, then *Read more* and *Steps* folded.
-5. **Shapes and labels.** Letters on boxes are not enough ("better box shapes/labelling" was the second correction). Give each role a shape and put a readable name label on the canvas under every structure — see design-language.
-6. **Text twin.** `CONTEXT.md` is a glossary and nothing else (domain-model format: the nouns, one line each); ADRs only for decisions that are hard to reverse, surprising without context, and the result of a real trade-off — these two are the in-tree pieces. `SYSTEM.md` is generated and `research/` holds evidence; both live with the atlas (scratch dir or `docs/`, per step 3). Don't open issues unless asked.
-7. **Feedback by question ID.** Every question is `Q-<code><n>` with a state: open (a string), resolved `{q, r}` (answer + date), or routed `{q, to}` (handed to a named next step such as a deep dive). Record the user's words. If they call something "not a question", drop it; if they say "I don't get this", explain with a concrete example *before* resolving. After each round: rebuild, republish, update memory.
-8. **Deep dives feed back.** Research with subagents against one shared brief (the interface we own, the requirements that separate candidates, a usage model for cost, a fixed deliverable shape). Write a synthesis with a normalized cost/fit grid. Fold resolutions into the data as `{q, r: '… (from the deep dive, date)'}`. If the user rejects a proposal, sweep *every* file and rewrite — a banner on top of a stale section is not enough; they will find it.
-9. **Keep it current.** "The atlas is great for me — but not if it's not up to date." One source, rebuild and republish after every change, never hand-edit generated files, and leave a `README.md` in the docs folder explaining the set (table in process-and-lessons).
+1. **Read before drawing.** Inspect the repository, vision/spec, existing docs, and allowed prior art. Map each proposed component and hop to a real source surface or label it `inferred`/`planned`.
+2. **Discuss the model.** Propose components, groups, flows, locked decisions, and only the questions that cannot be answered from evidence.
+3. **Create declarative input.** Copy `assets/data.example.json` to `<atlas home>/atlas/data.json`. Keep IDs stable. Use named hop objects and repository-relative evidence paths.
+4. **Validate and build explicitly.** Use the skill generator and an approved output root:
 
-## Publishing the map
+   ```bash
+   node <skill dir>/assets/build.mjs \
+     --input <atlas home>/atlas/data.json \
+     --output-root <atlas home>
+   ```
 
-`atlas.html` is one self-contained file — no build step, no external assets beyond a Google Fonts stylesheet. Publish it whichever way the person can actually open:
+   The generator writes only the paths declared under `meta.outputs`, confined beneath `--output-root`. It rejects traversal, absolute paths, symlink ancestors, unknown fields, broken graph references, unsafe payloads, and unsupported schema versions before any write.
+5. **Apply progressive disclosure.** Each chapter reveals at most three new components; chapter flows may touch only revealed components. The final chapter reveals nothing new and references every flow.
+6. **Make focus the main exploration path.** Activating a component enters focus mode. The reader can select inbound, outbound, or full scope; select one connected flow; step a finite hop timeline; and inspect evidence. Unrelated topology dims instead of disappearing.
+7. **Ground every hop.** Include a synthetic/redacted representative payload and one or more evidence records with repository-relative path, symbol, positive source range, evidence status, and endpoint/event/table context.
+8. **Track questions explicitly.** Every question has a stable ID and one state: `open`, `routed` with `route`, or `resolved` with `answer` and `YYYY-MM-DD` date. Preserve IDs across revisions.
+9. **Rebuild after every source change.** Never hand-edit generated outputs. Run `--check`; it must pass without writing.
+10. **Review before publishing.** Run syntax, tests, external-request scan, secret/local-path/junk scans, and browser verification. Static checks do not replace visual, keyboard, reduced-motion, mobile, or accessibility-tree review.
 
-- If your agent can publish a hosted HTML artifact, publish it there and keep the URL stable across rebuilds; put it in `META.artifactUrl` so the generated `SYSTEM.md` links to it.
-- Otherwise serve the folder with any static server (`npx serve`, `python3 -m http.server`) and hand over the local URL, or commit the file and let the repo's pages host serve it.
+## Component focus behavior
 
-Either way the rule is the same: one URL, republished after every data change, never a second copy.
+The component focus contract is detailed in `references/component-flow-exploration.md`:
 
-## What done looks like
+- component activation snapshots chapter, selection, global flow, panel tab, playback, pan, and zoom;
+- inbound traversal follows reverse adjacency, outbound follows forward adjacency, and full uses both;
+- visited node/hop sets terminate fan-in, fan-out, and cycles without duplication;
+- a connected-flow selector filters the ordered hop timeline;
+- selecting a hop highlights its edge/endpoints and shows packet plus code evidence;
+- Escape or Reset restores the exact snapshot rather than choosing new defaults.
 
-- `<atlas home>/data.mjs` exists and is the only edited source; `node <atlas home>/build.mjs` writes `SYSTEM.md` and `atlas.html` without error.
-- The atlas is published at a stable URL and republished there after every data change.
-- Every structure has `one`, `what`, `how`, a `short` label, a role `kind`, and its questions; ghosts are marked; chapters exist with per-chapter flows; the last chapter is the whole system.
-- `SYSTEM.md` carries the decisions table, the question index with IDs and states, and the "how this file is maintained" footer.
-- Project memory records the atlas URL, docs paths, locked decisions with dates, what the user rejected and why, and the next step.
+All labels, prose, evidence, and packet content are text-only. Never add raw HTML, inline handlers, arbitrary SVG/style/URL attributes, remote syntax highlighters, or data-controlled marker IDs.
 
-## Verify before publishing
+## Data and publication safety
 
-Syntax-check the built script (`new Function(js)`), then look at it: serve the folder with a static server and open it in a real browser — `file://` renders as a static snapshot in some in-app browsers and the fonts may not load. Resize to ~1280×800 and screenshot a first chapter, a middle chapter, the last chapter, an inside view, and the light theme. Keep `<meta charset="utf-8">` at the top of the template or arrows render as mojibake. After every decision, grep the outputs for the stale words (`pending`, the old model name, the rejected design) — the person reads everything.
+- Treat inputs as untrusted even when an agent generated them.
+- Use only synthetic or redacted packet shapes.
+- Never include credentials, credential-like keys, private keys, cookies, authorization headers, local user paths, absolute paths, URLs, or confidential source text.
+- Keep evidence paths repository-relative and verify line ranges against the pinned source revision.
+- Do not loosen the hostile-string canary. Strings containing `</script>`, tags, entities, quotes, equals signs, backticks, pipes, and template-token text must remain data, preserve their display value after parsing, and never create executable or script-closing markup.
+- Generated output must pass `tests/static-scan.mjs` and retain CSP `default-src 'none'` plus `connect-src 'none'`.
 
-## Files in this skill
+## Verification
 
-- `assets/template.html` — the atlas renderer (title and top-strip stats injected at build)
-- `assets/build.mjs` — `data.mjs` → `atlas.html` + `SYSTEM.md`
-- `assets/data.example.mjs` — a minimal starter with every field documented; copy to `data.mjs`
-- `references/design-language.md` — layout, palette, isometric grammar, shapes by role, labels, copy rules, the chapter recipe
-- `references/process-and-lessons.md` — the first session step by step, the README table, the subagent deep-dive pattern, cost-model habits, things that bit
+From this repository, the canonical checks are:
+
+```bash
+npm run syntax
+npm test
+npm run build:example
+npm run check:example
+npm run scan:external
+# or: npm run verify
+```
+
+For another atlas, run the equivalent build, then:
+
+```bash
+node <skill dir>/assets/build.mjs \
+  --input <atlas home>/atlas/data.json \
+  --output-root <atlas home> \
+  --check
+node <skill repo>/tests/static-scan.mjs <atlas home>/atlas.html
+```
+
+A complete review also checks:
+
+- both outputs carry the same source SHA-256, generator version, and schema version;
+- a disposable source-only mutation makes `--check` fail for stale outputs;
+- the generated page has no remote resources or request APIs;
+- secret, absolute-user-path, temp/cache, and generated-junk scans are clean;
+- `git diff --check` passes;
+- a real browser covers first/middle/final chapters, focus scopes, hop evidence, Reset/Escape restoration, keyboard, reduced motion, and narrow/mobile layouts.
+
+## Done criteria
+
+- `data.json` validates and is the only authored atlas source.
+- `atlas.html` and `SYSTEM.md` are byte-current and generated into an approved root.
+- Question IDs/states and flow/evidence semantics agree across both outputs.
+- Every hop has grounded evidence and a public-safe representative payload.
+- Component focus supports inbound, outbound, full, flow filtering, hop selection, and state restoration.
+- Static security/external-request gates pass.
+- Browser verification and independent review are recorded before merge or publication.
+
+## Files
+
+- `assets/data.example.json` — valid declarative starter.
+- `assets/schema.json` — schema version `1.0` documentation.
+- `assets/validate.mjs` — fail-fast closed-schema and semantic validation.
+- `assets/build.mjs` — deterministic atomic generation and `--check`.
+- `assets/graph.mjs` — finite directional focus traversal.
+- `assets/app.mjs` — safe DOM interactions and focus state.
+- `assets/template.html` — offline HTML/CSS shell and CSP.
+- `references/design-language.md` — visual, responsive, accessibility, and copy rules.
+- `references/component-flow-exploration.md` — focus-mode state and graph contract.
+- `references/process-and-lessons.md` — update/review workflow and learned pitfalls.

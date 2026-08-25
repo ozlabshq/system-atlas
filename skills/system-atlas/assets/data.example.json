@@ -1,0 +1,197 @@
+{
+  "schemaVersion": "1.0",
+  "meta": {
+    "title": "Example Web Service",
+    "intro": "A small starter atlas showing progressive disclosure, component focus, grounded hops, and stable question states.",
+    "oneParagraph": "A browser submits work to an API, the API validates and queues it, a worker processes the job, and a database stores durable state. The example is intentionally synthetic; replace every component, flow, payload, and evidence record with verified project data before publication.",
+    "outputs": {
+      "html": "atlas.html",
+      "markdown": "SYSTEM.md"
+    },
+    "sourcePath": "atlas/data.json",
+    "buildCommand": "node skills/system-atlas/assets/build.mjs --input docs/example/atlas/data.json --output-root docs/example",
+    "stats": [
+      { "label": "Example", "value": "synthetic starter" },
+      { "label": "Evidence", "value": "replace before publishing" }
+    ],
+    "costModel": [
+      "Generation is local and uses only Node.js built-ins.",
+      "Representative payloads are synthetic display data, not measured production traffic."
+    ],
+    "platformGives": "HTTP, queue, and storage primitives supplied by the selected runtime.",
+    "weOwn": "Validation, job semantics, evidence quality, failure handling, and publication review."
+  },
+  "groups": [
+    { "id": "edge", "title": "User edge" },
+    { "id": "service", "title": "Service loop" },
+    { "id": "state", "title": "Durable state" }
+  ],
+  "nodes": [
+    {
+      "id": "client",
+      "code": "UI",
+      "name": "Browser client",
+      "short": "Client",
+      "group": "edge",
+      "geometry": { "x": 1, "y": 6, "width": 2.5, "depth": 2, "height": 32 },
+      "kind": "screen",
+      "one": "Collects a request and shows its status.",
+      "what": "The browser submits a synthetic work request and later displays the accepted response.",
+      "how": "Replace this starter prose with the verified route, component, and error behavior from the project.",
+      "steps": [
+        { "name": "Collect", "description": "Validate required user-visible fields." },
+        { "name": "Submit", "description": "Send the bounded request to the API." }
+      ],
+      "questions": [
+        { "id": "Q-UI1", "text": "Which client states must survive a page refresh?", "status": "open" }
+      ]
+    },
+    {
+      "id": "api",
+      "code": "API",
+      "name": "Request API",
+      "short": "API",
+      "group": "service",
+      "geometry": { "x": 5, "y": 3, "width": 3, "depth": 2.4, "height": 62 },
+      "kind": "gate",
+      "one": "Validates requests and hands accepted work to the processing path.",
+      "what": "The API is the public boundary for request shape, authorization policy, and stable response semantics.",
+      "how": "The example cites a synthetic route module; replace it with a repository-relative path and verified source range.",
+      "steps": [
+        { "name": "Parse", "description": "Read and validate the request body." },
+        { "name": "Accept", "description": "Create a bounded internal work message." }
+      ],
+      "questions": [
+        { "id": "Q-API1", "text": "Which failures are safe to retry?", "status": "routed", "route": "API reliability review" }
+      ]
+    },
+    {
+      "id": "worker",
+      "code": "JOB",
+      "name": "Job worker",
+      "short": "Worker",
+      "group": "service",
+      "geometry": { "x": 9, "y": 4.5, "width": 3, "depth": 2.4, "height": 52 },
+      "kind": "job",
+      "one": "Processes one accepted job with explicit retry boundaries.",
+      "what": "The worker consumes an internal job, performs the bounded operation, and records the resulting status.",
+      "how": "Use verified queue, function, and failure-policy evidence from the target repository.",
+      "steps": [
+        { "name": "Receive", "description": "Claim one job from the processing boundary." },
+        { "name": "Process", "description": "Run the domain operation once." },
+        { "name": "Record", "description": "Persist the terminal result." }
+      ],
+      "questions": [
+        { "id": "Q-JOB1", "text": "How many delivery attempts are allowed?", "status": "resolved", "answer": "The starter assumes three attempts; verify the real project policy.", "date": "2026-08-25" }
+      ]
+    },
+    {
+      "id": "database",
+      "code": "DB",
+      "name": "Service database",
+      "short": "Database",
+      "group": "state",
+      "geometry": { "x": 7, "y": 9, "width": 3.2, "depth": 2.8, "height": 40 },
+      "kind": "store",
+      "one": "Stores request identity, status, and durable results.",
+      "what": "The database is the durable source for job state that must outlive a process restart.",
+      "how": "Replace the synthetic table evidence with verified migrations, model symbols, and ownership boundaries.",
+      "steps": [
+        { "name": "Write status", "description": "Persist a state transition atomically." },
+        { "name": "Read status", "description": "Return the latest durable state." }
+      ],
+      "questions": []
+    }
+  ],
+  "flows": [
+    {
+      "id": "submission",
+      "name": "Submit a request",
+      "hops": [
+        {
+          "id": "client-api",
+          "from": "client",
+          "to": "api",
+          "label": "validated request",
+          "bend": "xy",
+          "payload": { "requestId": "synthetic-001", "operation": "example" },
+          "evidence": [
+            { "path": "src/routes/request.mjs", "symbol": "handleRequest", "lineRange": { "start": 10, "end": 42 }, "status": "planned", "endpoint": "POST /requests", "note": "Synthetic starter evidence; replace before publication." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "processing",
+      "name": "Process accepted work",
+      "hops": [
+        {
+          "id": "api-worker",
+          "from": "api",
+          "to": "worker",
+          "label": "accepted job",
+          "bend": "yx",
+          "payload": { "jobId": "synthetic-job-001", "attempt": 1 },
+          "evidence": [
+            { "path": "src/jobs/dispatch.mjs", "symbol": "dispatchJob", "lineRange": { "start": 20, "end": 55 }, "status": "planned", "event": "job.accepted", "note": "Synthetic starter evidence; replace before publication." }
+          ]
+        },
+        {
+          "id": "worker-database",
+          "from": "worker",
+          "to": "database",
+          "label": "terminal job state",
+          "bend": "xy",
+          "payload": { "jobId": "synthetic-job-001", "status": "complete" },
+          "evidence": [
+            { "path": "src/jobs/store.mjs", "symbol": "storeResult", "lineRange": { "start": 8, "end": 31 }, "status": "planned", "table": "jobs", "note": "Synthetic starter evidence; replace before publication." }
+          ]
+        }
+      ]
+    }
+  ],
+  "chapters": [
+    {
+      "id": "request-boundary",
+      "title": "A request enters through one boundary",
+      "reveal": ["client", "api"],
+      "lede": "The client and API agree on one bounded request contract.",
+      "story": [
+        "Start with the user-visible action and the public validation boundary.",
+        "Focus either component to inspect the directional submission hop."
+      ],
+      "flowIds": ["submission"]
+    },
+    {
+      "id": "processing-state",
+      "title": "Accepted work becomes durable state",
+      "reveal": ["worker", "database"],
+      "lede": "The worker processes the job and records a terminal result.",
+      "story": [
+        "The processing flow makes retry and persistence ownership reviewable.",
+        "Its evidence is deliberately marked planned until replaced with real source references."
+      ],
+      "flowIds": ["processing"]
+    },
+    {
+      "id": "whole-system",
+      "title": "The complete service path",
+      "reveal": [],
+      "lede": "All components and flows are available for focused exploration.",
+      "story": [
+        "Focus the API to compare its inbound submission and outbound processing paths.",
+        "Select a hop to inspect its representative packet and grounded evidence fields."
+      ],
+      "flowIds": ["submission", "processing"]
+    }
+  ],
+  "decisions": [
+    { "axis": "Input model", "decision": "Atlas source is declarative JSON validated before generation.", "adrPath": "docs/adr/0001-atlas-input.md" },
+    { "axis": "Publication", "decision": "Only synthetic or redacted representative payloads may be published.", "adrPath": "SECURITY.md" }
+  ],
+  "howBuilt": [
+    "Replace every synthetic component and evidence record with verified repository data.",
+    "Keep payloads public-safe and repository paths relative.",
+    "Validate and generate both outputs from data.json, then require --check and browser review before publication."
+  ]
+}

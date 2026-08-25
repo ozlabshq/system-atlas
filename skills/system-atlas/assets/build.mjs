@@ -1,104 +1,38 @@
-// Builds <outDir>/SYSTEM.md and <outDir>/atlas.html from data.mjs (same folder).
-// Usage: node <atlasDir>/build.mjs   — outDir = parent of atlasDir by default, or META.outDir
-import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { META, DECISIONS, GROUPS, NODES, FLOWS, CH, HOW_HTML } from './data.mjs';
+import { createHash } from 'node:crypto';
+import { mkdir, lstat, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { loadAndValidate, validateRelativePath } from './validate.mjs';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const outDir = META.outDir ? join(here, META.outDir) : join(here, '..');
+export const GENERATOR_VERSION = '1.0.0-ozlabs.1';
+const here = path.dirname(fileURLToPath(import.meta.url));
+const sha256 = (value) => createHash('sha256').update(value).digest('hex');
+const escapeHtml = (value) => String(value).replace(/[&<>"'=]/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','=':'&#61;'}[char]));
+const inertJson = (value) => JSON.stringify(value).replace(/[<>&=\u2028\u2029]/g, (char) => ({'<':'\\u003c','>':'\\u003e','&':'\\u0026','=':'\\u003d','\u2028':'\\u2028','\u2029':'\\u2029'}[char]));
+const md = (value) => String(value).replace(/\\/g,'\\\\').replace(/[<>]/g,(c)=>c==='<'?'&lt;':'&gt;').replace(/([`|\[\]*_])/g,'\\$1').replace(/\r?\n/g,' ');
+const inlineCode = (value) => {
+  const text = String(value).replace(/\r?\n/g, ' ');
+  const longest = Math.max(0, ...(text.match(/`+/g) || []).map((run) => run.length));
+  const fence = '`'.repeat(longest + 1);
+  const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : '';
+  return `${fence}${pad}${text}${pad}${fence}`;
+};
 
-// ---------- shared helpers ----------
-const Q = (c) => (typeof c === 'string' ? { q: c } : c);
-const md = (s) =>
-  String(s)
-    .replace(/<code>(.*?)<\/code>/g, '`$1`')
-    .replace(/<mark>(.*?)<\/mark>/g, '**$1**')
-    .replace(/<em>(.*?)<\/em>/g, '_$1_')
-    .replace(/<b>(.*?)<\/b>/g, '**$1**')
-    .replace(/<\/p>\s*<p>/g, '\n\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .trim();
-const groupTitle = Object.fromEntries(GROUPS.map((g) => [g.id, g.title]));
-const cnt = { open: 0, res: 0 };
-NODES.forEach((n) => (n.cond || []).map(Q).forEach((c) => (c.r || c.to ? cnt.res++ : cnt.open++)));
-
-// ---------- SYSTEM.md ----------
-function buildSystemMd() {
-  const out = [];
-  out.push(`# ${META.title} — System Definition`, '');
-  out.push(META.intro, '');
-  out.push(`_Question status: **${cnt.open} open · ${cnt.res} resolved**._`, '');
-  out.push('## One paragraph', '', META.onePara, '');
-  out.push('## Decisions locked', '', '| Axis | Decision | ADR |', '|---|---|---|');
-  DECISIONS.forEach((d) => out.push(`| ${d.axis} | ${d.decision} | ${d.adr} |`));
-  out.push('');
-  out.push('## Cost model', '');
-  META.costModel.forEach((l) => out.push(l));
-  if (META.deepDive) out.push('## Deep dives', '', META.deepDive, '');
-  out.push('## Reading order (the atlas chapters)', '');
-  CH.forEach((c, i) => out.push(`${i + 1}. **${c.title}** — ${md(c.lede)}${c.reveal.length ? ` _(adds ${c.reveal.join(', ')})_` : ''}`));
-  out.push('');
-  out.push('## Structures', '');
-  const index = [];
-  for (const g of GROUPS) {
-    out.push(`### ${g.title}${g.id === 'off' ? ' (designed for, not built)' : ''}`, '');
-    for (const n of NODES.filter((n) => n.group === g.id)) {
-      out.push(`#### ${n.code} · ${n.name}${n.ghost ? ' _(not switched on)_' : ''}`, '');
-      out.push(`**In one line.** ${md(n.one)}`, '');
-      out.push(`**What it does.** ${md(n.what)}`, '');
-      out.push(`**How it's built.** ${md(n.how)}`, '');
-      if (n.steps) {
-        out.push('**Steps in execution.**', '');
-        n.steps.forEach((s, i) => out.push(`${i + 1}. **${s[0]}** — ${s[1]}`));
-        out.push('');
-      }
-      const cs = (n.cond || []).map(Q);
-      if (cs.length) {
-        out.push('**Questions.**', '');
-        cs.forEach((c, i) => {
-          const id = `Q-${n.code}${i + 1}`;
-          out.push(c.r ? `- ~~**${id}** ${md(c.q)}~~ ✓ ${md(c.r)}` : c.to ? `- **${id}** ${md(c.q)} → _${md(c.to)}_` : `- **${id}** ${md(c.q)}`);
-          index.push([id, n.code, c]);
-        });
-        out.push('');
-      }
-    }
-  }
-  out.push('## Flows (representative packets)', '', 'Payload shapes are what the design implies, not measured traffic.', '');
-  for (const f of FLOWS) {
-    out.push(`### ${f.name}`, '', '| # | From → To | Packet | Representative payload |', '|---|---|---|---|');
-    f.hops.forEach((h, i) => out.push(`| ${i + 1} | ${h[0]} → ${h[1]} | ${h[2]} | \`${JSON.stringify(h[3]).replace(/\|/g, '\\|')}\` |`));
-    out.push('');
-  }
-  out.push('## Questions — index', '', 'Reference by ID. ✓ resolved (with date) · otherwise open.', '');
-  index.forEach(([id, code, c]) => out.push(c.r ? `- ~~**${id}**~~ (${code}) ✓ ${md(c.r)}` : `- **${id}** (${code}) ${md(c.q)}`));
-  out.push('');
-  if (META.platformGives || META.weOwn) out.push('## What the platform gives vs what we own', '', `**Platform gives:** ${META.platformGives||''}`, '', `**We own:** ${META.weOwn||''}`, '');
-  if (META.filesystem) out.push('## Planned filesystem', '', '```', META.filesystem.trimEnd(), '```', '');
-  out.push('## How this file is maintained', '', `Generated from \`${META.sourcePath||'atlas/data.mjs'}\` by \`${META.buildCmd||'node atlas/build.mjs'}\`, which also builds the interactive atlas (\`atlas.html\`${META.artifactUrl?`, published at ${META.artifactUrl}`:''}). Edit the data file, rebuild, republish — never edit this file by hand.`, '');
-  return out.join('\n');
+function normalizedQuestions(data) { return data.nodes.flatMap((node) => node.questions.map((question) => ({ ...question, nodeId: node.id, nodeCode: node.code, nodeName: node.name }))); }
+function buildMarkdown(data, sourceDigest) {
+  const questions=normalizedQuestions(data);const counts={open:questions.filter(q=>q.status==='open').length,routed:questions.filter(q=>q.status==='routed').length,resolved:questions.filter(q=>q.status==='resolved').length};const out=[];
+  out.push('<!-- GENERATED FILE: DO NOT EDIT -->',`<!-- system-atlas generator=${GENERATOR_VERSION} schema=${data.schemaVersion} source-sha256=${sourceDigest} -->`,`# ${md(data.meta.title)} — System Definition`,'',md(data.meta.intro),'',`_Question status: **${counts.open} open · ${counts.routed} routed · ${counts.resolved} resolved**._`,'','## One paragraph','',md(data.meta.oneParagraph),'','## Decisions locked','','| Axis | Decision | ADR path |','|---|---|---|');
+  for(const decision of data.decisions)out.push(`| ${md(decision.axis)} | ${md(decision.decision)} | ${inlineCode(decision.adrPath)} |`);out.push('');
+  if(data.meta.costModel?.length){out.push('## Cost model','',...data.meta.costModel.map((line)=>`- ${md(line)}`),'');}
+  out.push('## Reading order','');data.chapters.forEach((chapter,index)=>out.push(`${index+1}. **${md(chapter.title)}** — ${md(chapter.lede)}${chapter.reveal.length?` _(adds ${chapter.reveal.map(md).join(', ')})_`:''}`));out.push('','## Structures','');
+  for(const group of data.groups){out.push(`### ${md(group.title)}`,'');for(const node of data.nodes.filter(n=>n.group===group.id)){out.push(`#### ${md(node.code)} · ${md(node.name)}${node.ghost?' _(planned / not switched on)_':''}`,'',`**In one line.** ${md(node.one)}`,'',`**What it does.** ${md(node.what)}`,'',`**How it is built.** ${md(node.how)}`,'','**Steps in execution.**','');node.steps.forEach((step,index)=>out.push(`${index+1}. **${md(step.name)}** — ${md(step.description)}`));if(node.questions.length){out.push('','**Questions.**','');for(const q of node.questions){const suffix=q.status==='resolved'?` — resolved: ${md(q.answer)} (${q.date})`:q.status==='routed'?` — routed: ${md(q.route)}`:' — open';out.push(`- **${md(q.id)}** ${md(q.text)}${suffix}`);}}out.push('');}}
+  out.push('## Flows and grounded evidence','','Payloads are synthetic or redacted representative shapes, not measured traffic.','');for(const flow of data.flows){out.push(`### ${md(flow.name)}`,'','| # | Route | Packet | Evidence |','|---:|---|---|---|');flow.hops.forEach((hop,index)=>{const evidence=hop.evidence.map(e=>`${e.status}: ${e.path}:${e.lineRange.start}-${e.lineRange.end} ${e.symbol}`).join('; ');out.push(`| ${index+1} | ${md(hop.from)} → ${md(hop.to)} | ${md(hop.label)} | ${md(evidence)} |`);});out.push('');}
+  out.push('## Questions — index','');for(const q of questions){const state=q.status==='resolved'?`resolved: ${md(q.answer)} (${q.date})`:q.status==='routed'?`routed: ${md(q.route)}`:'open';out.push(`- **${md(q.id)}** (${md(q.nodeCode)}) ${md(q.text)} — ${state}`);}out.push('','## How this file is maintained','',`Generated from ${inlineCode(data.meta.sourcePath)} by ${inlineCode(data.meta.buildCommand)}. Generator ${inlineCode(GENERATOR_VERSION)}; schema ${inlineCode(data.schemaVersion)}; source SHA-256 ${inlineCode(sourceDigest)}. Edit the declarative JSON input, rebuild into an explicitly approved output root, and never hand-edit generated files.`);return out.join('\n')+'\n';
 }
-
-// ---------- atlas.html ----------
-function buildAtlasHtml() {
-  const tpl = readFileSync(join(here, 'template.html'), 'utf8');
-  const decisionsHtml = DECISIONS.map((d) => `<li><b>${d.axis}.</b> ${md(d.decision).replace(/\*\*(.*?)\*\*/g, '<b>$1</b>').replace(/`(.*?)`/g, '<code>$1</code>').replace(/\[(.*?)\]\((.*?)\)/g, '$1')}</li>`).join('');
-  const data = [
-    `const GROUPS = ${JSON.stringify(GROUPS)};`,
-    `const NODES = ${JSON.stringify(NODES)};`,
-    `const FLOWS = ${JSON.stringify(FLOWS)};`,
-    `const CH = ${JSON.stringify(CH)};`,
-    `const HOW_HTML = ${JSON.stringify(HOW_HTML)};`,
-    `const DECISIONS_HTML = ${JSON.stringify(decisionsHtml)};`,
-  ].join('\n');
-  return tpl.replace('__TITLE__', META.title + ' Atlas').replace('/*__DATA__*/', data + `\nconst STATS = ${JSON.stringify(META.stats||[])};\nconst TITLE = ${JSON.stringify(META.title||'System')};`);
-}
-
-writeFileSync(join(outDir, 'SYSTEM.md'), buildSystemMd());
-writeFileSync(join(outDir, 'atlas.html'), buildAtlasHtml());
-console.log(`built SYSTEM.md + atlas.html · ${cnt.open} open · ${cnt.res} resolved · ${NODES.length} structures · ${DECISIONS.length} decisions`);
+async function buildHtml(data,sourceDigest){const [template,graphSource,appSource]=await Promise.all([readFile(path.join(here,'template.html'),'utf8'),readFile(path.join(here,'graph.mjs'),'utf8'),readFile(path.join(here,'app.mjs'),'utf8')]);const combined=graphSource.replaceAll('export function ','function ')+"\n"+appSource;const scriptHash=createHash('sha256').update(combined).digest('base64');const replacements=new Map([['__SCRIPT_HASH__',`'sha256-${scriptHash}'`],['__GENERATOR_VERSION__',GENERATOR_VERSION],['__SOURCE_DIGEST__',sourceDigest],['__TITLE__',escapeHtml(`${data.meta.title} Atlas`)],['__ATLAS_DATA__',inertJson(data)],['__APP_SOURCE__',combined]]);const counts=new Map();const rendered=template.replace(/__(?:SCRIPT_HASH|GENERATOR_VERSION|SOURCE_DIGEST|TITLE|ATLAS_DATA|APP_SOURCE)__/g,(token)=>{counts.set(token,(counts.get(token)||0)+1);return replacements.get(token);});for(const token of replacements.keys())if(counts.get(token)!==1)throw new Error(`template token ${token} must appear exactly once`);return rendered;}
+async function assertOutputTarget(root,relative){const issues=validateRelativePath(relative,'/meta/outputs');if(issues.length)throw new Error(issues.join('\n'));const target=path.resolve(root,...relative.split('/'));if(target!==root&&!target.startsWith(root+path.sep))throw new Error(`output escapes approved root: ${relative}`);let current=root;for(const segment of relative.split('/').slice(0,-1)){current=path.join(current,segment);try{const st=await lstat(current);if(st.isSymbolicLink())throw new Error(`symlink output ancestor rejected: ${current}`);if(!st.isDirectory())throw new Error(`output ancestor is not a directory: ${current}`);}catch(error){if(error.code==='ENOENT')break;throw error;}}return target;}
+async function atomicWrite(target,content){await mkdir(path.dirname(target),{recursive:true});const temp=path.join(path.dirname(target),`.${path.basename(target)}.${process.pid}.tmp`);try{await writeFile(temp,content,{encoding:'utf8',mode:0o644});await rename(temp,target);}finally{await rm(temp,{force:true}).catch(()=>{});}}
+export async function generate({inputPath,outputRoot,check=false}){if(!inputPath)throw new Error('--input is required');if(!outputRoot)throw new Error('--output-root is required and must be explicitly approved');const inputAbs=path.resolve(inputPath);const inputBytes=await readFile(inputAbs);const data=await loadAndValidate(inputAbs);const requestedRoot=path.resolve(outputRoot);if(!check)await mkdir(requestedRoot,{recursive:true});let root;try{root=await realpath(requestedRoot);}catch(error){if(check&&error.code==='ENOENT')throw new Error(`approved output root does not exist in --check mode: ${requestedRoot}`);throw error;}const htmlTarget=await assertOutputTarget(root,data.meta.outputs.html);const mdTarget=await assertOutputTarget(root,data.meta.outputs.markdown);const digest=sha256(inputBytes);const [html,markdown]=await Promise.all([buildHtml(data,digest),Promise.resolve(buildMarkdown(data,digest))]);const outputs=[[htmlTarget,html],[mdTarget,markdown]];if(check){const stale=[];for(const [target,expected] of outputs){let actual;try{actual=await readFile(target,'utf8');}catch{stale.push(path.relative(root,target));continue;}if(actual!==expected)stale.push(path.relative(root,target));}if(stale.length)throw new Error(`stale generated output: ${stale.join(', ')}`);return{mode:'check',root,sourceDigest:digest,outputs:outputs.map(([p])=>p)};}for(const [target,content] of outputs)await atomicWrite(target,content);return{mode:'write',root,sourceDigest:digest,outputs:outputs.map(([p])=>p)};}
+function parseArgs(argv){const args={check:false};for(let i=0;i<argv.length;i++){const token=argv[i];if(token==='--check')args.check=true;else if(token==='--input')args.inputPath=argv[++i];else if(token==='--output-root')args.outputRoot=argv[++i];else throw new Error(`unknown argument: ${token}`);}return args;}
+async function main(){try{const result=await generate(parseArgs(process.argv.slice(2)));console.log(`${result.mode==='check'?'fresh':'built'} ${result.outputs.map((p)=>path.relative(result.root,p)).join(' + ')} · source ${result.sourceDigest}`);}catch(error){console.error(error.message);process.exitCode=1;}}
+if(import.meta.url===pathToFileURL(process.argv[1]||'').href)await main();
